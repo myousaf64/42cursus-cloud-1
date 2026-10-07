@@ -1,0 +1,113 @@
+# The application itself: one process per container.
+#
+#   nginx       the only container the internet can reach
+#   wordpress   PHP-FPM, no web server of its own
+#   phpmyadmin  a second site, reached by its own host name
+#   mariadb     on an internal network, with no route out
+#
+# Every password comes from the environment. Nothing secret is written
+# in this file. Ansible renders the .env next to it from the vault.
+
+name: cloud1
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: cloud1-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME:-wordpress}
+      MARIADB_USER: ${DB_USER:-wordpress}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  wordpress:
+    image: wordpress:6.6-php8.3-fpm-alpine
+    container_name: cloud1-wordpress
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: mariadb:3306
+      WORDPRESS_DB_NAME: ${DB_NAME:-wordpress}
+      WORDPRESS_DB_USER: ${DB_USER:-wordpress}
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      # Behind a proxy that ends the TLS, WordPress has to be told the
+      # request arrived over https, or it writes http into every link.
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', 'https://${DOMAIN:-localhost}');
+        define('WP_SITEURL', 'https://${DOMAIN:-localhost}');
+        if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO'])
+            && $$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
+            $$_SERVER['HTTPS'] = 'on';
+        }
+    volumes:
+      - wp_data:/var/www/html
+    networks:
+      - backend
+      - frontend
+
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    container_name: cloud1-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: "3306"
+      PMA_ABSOLUTE_URI: https://pma.${DOMAIN:-localhost}/
+      UPLOAD_LIMIT: 64M
+    networks:
+      - backend
+      - frontend
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: cloud1-nginx
+    restart: unless-stopped
+    depends_on:
+      - wordpress
+      - phpmyadmin
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      # The official image runs envsubst over every .template at start,
+      # so the host names come from the environment, not from a copy.
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - wp_data:/var/www/html:ro
+      # Bind mounts, not volumes: certbot renews the certificate on
+      # the host and nginx reads the new one on its next reload.
+      - ${CERTS_DIR:-./certs}:/etc/nginx/certs:ro
+      - ${ACME_DIR:-./acme}:/var/www/acme
+    networks:
+      - frontend
+
+volumes:
+  db_data:
+    name: cloud1_db_data
+  wp_data:
+    name: cloud1_wp_data
+
+networks:
+  frontend:
+    name: cloud1_frontend
+  backend:
+    name: cloud1_backend
+    # No route to the internet and no published port: the database is
+    # reachable from the other containers and from nowhere else.
+    internal: true
