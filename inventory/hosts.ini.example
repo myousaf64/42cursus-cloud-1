@@ -1,0 +1,12 @@
+# Copy to inventory/hosts.ini and put your own servers in it.
+# The real file is never committed: it names real machines.
+#
+# The playbook deploys to every host in the group at once, so adding a
+# second line is all it takes to run the site on two servers.
+
+[cloud1]
+blog-1 ansible_host=203.0.113.10 ansible_user=ubuntu
+# blog-2 ansible_host=203.0.113.11 ansible_user=ubuntu
+
+[cloud1:vars]
+ansible_ssh_private_key_file=~/.ssh/cloud1.pem

@@ -1,0 +1,47 @@
+---
+- name: Make the folders the deployment needs
+  ansible.builtin.file:
+    path: "{{ cloud1_root }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - nginx
+    - certs
+    - acme
+
+- name: Put the compose file and the nginx template on the server
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/srv/{{ item }}"
+    dest: "{{ cloud1_root }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - docker-compose.yml
+    - nginx/default.conf.template
+  notify: Restart the stack
+
+- name: Write the environment file, readable by root alone
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ cloud1_root }}/.env"
+    mode: "0600"
+  notify: Restart the stack
+
+- name: Install the unit that brings the stack back after a reboot
+  ansible.builtin.template:
+    src: cloud1.service.j2
+    dest: /etc/systemd/system/cloud1.service
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ cloud1_root }}"
+    state: present
+    pull: missing
+
+- name: Start the unit now and after every reboot
+  ansible.builtin.systemd_service:
+    name: cloud1
+    state: started
+    enabled: true
+    daemon_reload: true

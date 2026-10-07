@@ -1,0 +1,32 @@
+---
+# This role runs after nginx is already serving, because Let's Encrypt
+# proves the domain by fetching a file over plain HTTP from it.
+
+- name: Install certbot
+  ansible.builtin.apt:
+    name: certbot
+    state: present
+
+- name: Install the hook that copies a new certificate into place
+  ansible.builtin.template:
+    src: deploy-hook.sh.j2
+    dest: /etc/letsencrypt/renewal-hooks/deploy/cloud1.sh
+    mode: "0755"
+
+- name: Ask Let's Encrypt for the certificate
+  ansible.builtin.command:
+    cmd: >-
+      certbot certonly --webroot
+      --webroot-path {{ cloud1_root }}/acme
+      --domain {{ cloud1_domain }}
+      --domain pma.{{ cloud1_domain }}
+      --email {{ cloud1_letsencrypt_email }}
+      --agree-tos --non-interactive
+    creates: "/etc/letsencrypt/live/{{ cloud1_domain }}/fullchain.pem"
+  notify: Copy the certificate and reload nginx
+
+- name: Renew automatically, as certbot's own timer does
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    state: started
+    enabled: true

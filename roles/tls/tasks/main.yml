@@ -1,0 +1,31 @@
+---
+# nginx refuses to start without a certificate, and the real one from
+# Let's Encrypt cannot be fetched before nginx answers the challenge.
+# So a self-signed certificate goes in first, and the certbot role
+# replaces it later. Thanks to `creates`, a real certificate already
+# in place is never overwritten.
+
+- name: Make the folders the certificate and the challenge live in
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ cloud1_root }}"
+    - "{{ cloud1_root }}/certs"
+    - "{{ cloud1_root }}/acme"
+
+- name: Write a self-signed certificate, if there is none yet
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -nodes -newkey rsa:2048 -days 3650
+      -keyout {{ cloud1_root }}/certs/privkey.pem
+      -out {{ cloud1_root }}/certs/fullchain.pem
+      -subj "/CN={{ cloud1_domain }}"
+      -addext "subjectAltName=DNS:{{ cloud1_domain }},DNS:pma.{{ cloud1_domain }}"
+    creates: "{{ cloud1_root }}/certs/fullchain.pem"
+
+- name: Let nginx read the private key
+  ansible.builtin.file:
+    path: "{{ cloud1_root }}/certs/privkey.pem"
+    mode: "0644"
