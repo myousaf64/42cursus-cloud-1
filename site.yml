@@ -1,0 +1,26 @@
+---
+- name: Deploy the Inception stack on a fresh Ubuntu server
+  hosts: cloud1
+  become: true
+
+  pre_tasks:
+    - name: Check that a domain was set
+      ansible.builtin.assert:
+        that:
+          - cloud1_domain is defined
+          - cloud1_domain | length > 0
+        fail_msg: >-
+          Set cloud1_domain in group_vars/all/vars.yml to the name the
+          site answers on.
+
+  roles:
+    # The order matters. The firewall and Docker come first, then a
+    # certificate so nginx has one to start with, then the stack, and
+    # only then the real certificate, which needs nginx to be serving
+    # the challenge.
+    - role: common
+    - role: docker
+    - role: tls
+    - role: app
+    - role: certbot
+      when: cloud1_use_letsencrypt | bool

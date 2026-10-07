@@ -1,0 +1,25 @@
+---
+# The name the site answers on. pma.<domain> serves phpMyAdmin, so
+# both names need a DNS record pointing at the server.
+cloud1_domain: example.com
+
+# Where the deployment lives on the server.
+cloud1_root: /opt/cloud1
+
+# The database. The passwords are in vault.yml, encrypted.
+cloud1_db_name: wordpress
+cloud1_db_user: wordpress
+cloud1_db_password: "{{ vault_db_password }}"
+cloud1_db_root_password: "{{ vault_db_root_password }}"
+
+# Ask Let's Encrypt for a real certificate. Leave it false while the
+# DNS records are not in place yet: the self-signed certificate keeps
+# the site on https in the meantime.
+cloud1_use_letsencrypt: false
+cloud1_letsencrypt_email: ""
+
+# Nothing else may be reached from the internet.
+cloud1_open_ports:
+  - 22
+  - 80
+  - 443

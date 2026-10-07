@@ -1,0 +1,5 @@
+---
+- name: Copy the certificate and reload nginx
+  ansible.builtin.command:
+    cmd: /etc/letsencrypt/renewal-hooks/deploy/cloud1.sh
+  changed_when: true

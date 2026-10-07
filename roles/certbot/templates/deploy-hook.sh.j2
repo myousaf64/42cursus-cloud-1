@@ -1,0 +1,13 @@
+#!/bin/sh
+# Called by certbot after every successful renewal. It copies the new
+# certificate where nginx reads it, then tells nginx to re-read it.
+set -eu
+
+LIVE=/etc/letsencrypt/live/{{ cloud1_domain }}
+CERTS={{ cloud1_root }}/certs
+
+cp "$LIVE/fullchain.pem" "$CERTS/fullchain.pem"
+cp "$LIVE/privkey.pem"   "$CERTS/privkey.pem"
+chmod 644 "$CERTS/privkey.pem"
+
+docker exec cloud1-nginx nginx -s reload
