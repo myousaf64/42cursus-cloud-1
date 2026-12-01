@@ -1,4 +1,10 @@
-# Cloud-1
+# Automated application deployment
+
+One Ansible run turns a fresh Ubuntu server into a TLS-secured WordPress stack.
+
+## Technical details
+
+42 Abu Dhabi project: **Cloud-1**.
 
 An automated deployment of the Inception stack: WordPress, phpMyAdmin
 and MariaDB, each in its own container, behind nginx, on a fresh
